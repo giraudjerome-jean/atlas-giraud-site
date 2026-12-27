@@ -9,8 +9,15 @@ permissions:
 jobs:
   backup:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with: # the site's images and PDFs weigh over 1 GB: fetch only what is needed
+          filter: blob:none
+          sparse-checkout: |
+            /scripts/backup_projects.mjs
+            /public/projects-backup.json
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
