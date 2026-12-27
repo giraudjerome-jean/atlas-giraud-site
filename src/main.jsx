@@ -252,6 +252,19 @@ function App() {
   const [addrSuggestions, setAddrSuggestions] = useState([]);
   const addrDebounceRef = useRef(null);
   useEffect(() => {
+    let live = false;
+
+    // Backup copy served with the site, used when the database is paused or slow.
+    async function loadBackup() {
+      if (live) return;
+      try {
+        const res = await fetch("/projects-backup.json");
+        const backup = await res.json();
+        if (!live && Array.isArray(backup)) setProjects(backup);
+      } catch (e) { console.error("Backup copy error:", e); }
+    }
+    const slow = setTimeout(loadBackup, 2500);
+
     async function loadProjects() {
       const { data, error } = await supabase
         .from("projects")
@@ -261,8 +274,14 @@ function App() {
         .not("lng", "is", null)
         .order("title_clean", { ascending: true });
 
-      if (error) { console.error("Supabase error:", error); return; }
-      setProjects(data || []);
+      clearTimeout(slow);
+      if (error || !data?.length) {
+        console.error("Supabase error:", error);
+        loadBackup();
+        return;
+      }
+      live = true;
+      setProjects(data);
     }
     loadProjects();
   }, []);
@@ -310,20 +329,14 @@ function App() {
             if (q.length < 2) { setAddrSuggestions([]); return; }
             addrDebounceRef.current = setTimeout(async () => {
               try {
-                const [supaRes, addrData] = await Promise.all([
-                  supabase
-                    .from("projects")
-                    .select("id,title_clean,lat,lng")
-                    .ilike("title_clean", `%${q}%`)
-                    .eq("display_on_map", true)
-                    .not("lat", "is", null)
-                    .not("lng", "is", null)
-                    .limit(4),
-                  fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=4`)
-                    .then(r => r.json())
-                    .catch(() => ({ features: [] })),
-                ]);
-                const buildings = (supaRes.data || []).map(p => ({ label: p.title_clean, lat: p.lat, lng: p.lng, kind: "building", id: p.id }));
+                const needle = q.toLowerCase();
+                const buildings = projects
+                  .filter(p => (p.title_clean || "").toLowerCase().includes(needle))
+                  .slice(0, 4)
+                  .map(p => ({ label: p.title_clean, lat: p.lat, lng: p.lng, kind: "building", id: p.id }));
+                const addrData = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=4`)
+                  .then(r => r.json())
+                  .catch(() => ({ features: [] }));
                 const addresses = (addrData.features || []).map(f => ({ label: f.properties.label, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], kind: "address" }));
                 setAddrSuggestions([...buildings, ...addresses]);
               } catch { setAddrSuggestions([]); }
