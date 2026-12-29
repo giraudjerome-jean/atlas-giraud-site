@@ -152,6 +152,10 @@ function PdfViewer({ url, onClose }) {
 
         const totalPages = pdf.numPages;
         const isFullDoc = totalPages > FREE_PAGES;
+        // The file name can say what the page count cannot: "_complet.pdf" for a whole
+        // document of 9 pages or fewer, "_extrait.pdf" for an extract longer than that.
+        const marked = url.match(/_(complet|extrait)\.pdf$/i)?.[1].toLowerCase();
+        const showsAll = marked ? marked === "complet" : isFullDoc;
 
         for (let i = 1; i <= totalPages; i++) {
           if (cancelled) break;
@@ -187,9 +191,9 @@ function PdfViewer({ url, onClose }) {
         if (!cancelled) {
           const endCard = document.createElement("div");
           endCard.className = "pdf-end-card";
-          endCard.innerHTML = isFullDoc
+          endCard.innerHTML = showsAll
             ? `<p class="pdf-end-card__label">${totalPages} pages</p>`
-            : `<p class="pdf-end-card__label">Extrait — ${FREE_PAGES} premières pages</p>`;
+            : `<p class="pdf-end-card__label">Extrait — ${marked ? totalPages : FREE_PAGES} premières pages</p>`;
           containerRef.current?.appendChild(endCard);
           setLoading(false);
         }
