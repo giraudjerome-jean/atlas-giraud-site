@@ -243,7 +243,7 @@ main {
 .overlay__img {
   display: block;
   max-width: 100%;
-  max-height: calc(100vh - 80px);
+  max-height: calc(100vh - 80px - var(--extra-lines, 0) * 14px);
   object-fit: contain;
 }
 
@@ -275,6 +275,7 @@ main {
 }
 
 .overlay__title,
+.overlay__meta,
 .overlay__address,
 .overlay__city {
   font-size: 10px;
@@ -283,6 +284,28 @@ main {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+.overlay__caption-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.overlay__agent {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: rgba(244, 232, 200, 0.6);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.overlay__agent:hover { color: #FFFD52; }
 
 /* ── Compteur projets ── */
 @keyframes counter-load {
@@ -633,3 +656,121 @@ main {
 }
 
 
+
+/* ── Agent filter ── */
+.agent-filter {
+  position: fixed;
+  right: 32px;
+  top: 74px;
+  z-index: 9997;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  transition: opacity 0.3s ease;
+}
+
+.has-overlay .agent-filter {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.agent-filter__pill {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid rgba(255, 253, 82, 0.25);
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+  transition: border-color 0.15s;
+}
+
+.agent-filter__pill:hover,
+.agent-filter__pill--on {
+  border-color: rgba(255, 253, 82, 0.6);
+}
+
+.agent-filter__btn,
+.agent-filter__clear {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.agent-filter__btn {
+  padding: 10px 18px;
+  color: rgba(244, 232, 200, 0.3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-filter__btn:hover { color: rgba(244, 232, 200, 0.7); }
+
+.agent-filter__pill--on .agent-filter__btn {
+  padding-right: 8px;
+  color: #FFFD52;
+}
+
+.agent-filter__clear {
+  padding: 10px 16px 10px 4px;
+  color: rgba(244, 232, 200, 0.5);
+}
+
+.agent-filter__clear:hover { color: #FFFD52; }
+
+.agent-filter__dropdown {
+  width: 100%;
+  max-height: min(60vh, 520px);
+  margin-top: 6px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.88);
+  border: 1px solid rgba(255, 253, 82, 0.2);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+}
+
+.agent-filter__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(244, 232, 200, 0.06);
+  color: rgba(244, 232, 200, 0.7);
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 10px 16px;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: background 0.12s, color 0.12s;
+}
+
+.agent-filter__item:last-child { border-bottom: none; }
+
+.agent-filter__item span:last-child { color: rgba(244, 232, 200, 0.3); }
+
+.agent-filter__item:hover,
+.agent-filter__item--on {
+  background: rgba(255, 253, 82, 0.1);
+  color: #FFFD52;
+}
+
+@media (max-width: 767px) {
+  /* Below the two-line title, and the counter stays short so it clears the contact line. */
+  .agent-filter {
+    right: 16px;
+    top: 116px;
+    width: calc(100vw - 32px);
+  }
+  .project-counter__filter { display: none; }
+}

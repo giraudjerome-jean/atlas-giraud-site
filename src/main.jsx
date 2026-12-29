@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback, memo } from "react";
+import React, { useEffect, useRef, useState, useCallback, useMemo, memo } from "react";
 import { createRoot } from "react-dom/client";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -10,6 +10,33 @@ const supabase = createClient(
   "sb_publishable_V4qGbrBqw1Dsda_MDfRYpA_g64pktKq"
 );
 
+const COLUMNS = "id,title_clean,address_clean,city,lat,lng,cover_file,pdf_url,type,agents,agents_label,years,deal_type";
+
+// "Cushman & Wakefield" -> "cushman-wakefield", used in shareable links (?agent=cushman-wakefield).
+const slugify = (s) =>
+  (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+const isPitch = (p) => p.deal_type === "pitch";
+
+// A pitch never shows or counts for an agent: it only belongs to the "Pitchs" category.
+const matchesFilter = (p, filter) => {
+  if (!filter) return true;
+  if (filter === "pitch") return isPitch(p);
+  return !isPitch(p) && (p.agents || []).some((a) => slugify(a) === filter);
+};
+
+// "2014 : JLL + CBRE ; 2023 : Savills" -> one line per period; a single period takes the project's years.
+const agentPeriods = (p) =>
+  (p.agents_label || "").split(" ; ").filter(Boolean).map((part) => {
+    const m = part.match(/^(\d{4}(?:–\d{4})?) : (.*)$/);
+    return { years: m ? m[1] : p.years, names: (m ? m[2] : part).split(" + ") };
+  });
+
+const filterFromUrl = () => {
+  const q = new URLSearchParams(window.location.search);
+  if (q.get("type") === "pitch") return "pitch";
+  return slugify(q.get("agent"));
+};
 
 function AtlasMap({ projects, active, setActive, filter, mapApiRef }) {
   const mapEl = useRef(null);
@@ -192,7 +219,7 @@ function PdfViewer({ url, onClose }) {
   );
 }
 
-function ProjectOverlay({ project, onClose }) {
+function ProjectOverlay({ project, onClose, onFilter }) {
   const [imgError, setImgError] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
 
@@ -204,9 +231,15 @@ function ProjectOverlay({ project, onClose }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Lines under the title beyond what the address side already takes: the cover shrinks by as much.
+  const periods = isPitch(project) ? [] : agentPeriods(project);
+  const leftLines = 1 + (isPitch(project) ? 1 : periods.length);
+  const rightLines = (project.address_clean ? 1 : 0) + (project.city ? 1 : 0);
+  const extraLines = Math.max(0, leftLines - Math.max(1, rightLines));
+
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="overlay__card">
+      <div className="overlay__card" style={{ "--extra-lines": extraLines }}>
         <div className="overlay__img-wrap">
           {!imgError ? (
             <img
@@ -229,7 +262,25 @@ function ProjectOverlay({ project, onClose }) {
         </div>
 
         <div className="overlay__caption">
-          <span className="overlay__title">{project.title_clean}</span>
+          <div className="overlay__caption-left">
+            <span className="overlay__title">{project.title_clean}</span>
+            {isPitch(project) ? (
+              <span className="overlay__meta">
+                <button className="overlay__agent" onClick={() => onFilter("pitch")}>Pitch</button>
+                {project.years && <> · {project.years}</>}
+              </span>
+            ) : periods.map((period, i) => (
+              <span className="overlay__meta" key={i}>
+                {period.names.map((name, j) => (
+                  <React.Fragment key={name}>
+                    {j > 0 && " + "}
+                    <button className="overlay__agent" onClick={() => onFilter(slugify(name))}>{name}</button>
+                  </React.Fragment>
+                ))}
+                {period.years && <> · {period.years}</>}
+              </span>
+            ))}
+          </div>
           <div className="overlay__caption-right">
             {project.address_clean && <span className="overlay__address">{project.address_clean}</span>}
             {project.city && <span className="overlay__city">{project.city}</span>}
@@ -251,6 +302,51 @@ function App() {
   const [addrQuery, setAddrQuery] = useState("");
   const [addrSuggestions, setAddrSuggestions] = useState([]);
   const addrDebounceRef = useRef(null);
+  const [filter, setFilter] = useState(filterFromUrl); // "" | "pitch" | agent slug
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  // Agents of the mandates, most projects first.
+  const agentList = useMemo(() => {
+    const counts = new Map();
+    projects.forEach((p) => {
+      if (!isPitch(p)) (p.agents || []).forEach((a) => counts.set(a, (counts.get(a) || 0) + 1));
+    });
+    return [...counts]
+      .map(([name, count]) => ({ name, count, slug: slugify(name) }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [projects]);
+  const pitchCount = useMemo(() => projects.filter(isPitch).length, [projects]);
+
+  // A link may carry a short name (?agent=bnp): settle on the full one, or drop an unknown one.
+  useEffect(() => {
+    if (!agentList.length || !filter || filter === "pitch") return;
+    if (agentList.some((a) => a.slug === filter)) return;
+    setFilter(agentList.find((a) => a.slug.startsWith(filter))?.slug || "");
+  }, [agentList, filter]);
+
+  const visible = useMemo(() => projects.filter((p) => matchesFilter(p, filter)), [projects, filter]);
+  const filterLabel = filter === "pitch" ? "Pitchs" : agentList.find((a) => a.slug === filter)?.name || "";
+
+  const applyFilter = useCallback((next) => {
+    setFilter(next);
+    setFilterOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("agent");
+    url.searchParams.delete("type");
+    if (next === "pitch") url.searchParams.set("type", "pitch");
+    else if (next) url.searchParams.set("agent", next);
+    window.history.replaceState(null, "", url);
+  }, []);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const close = () => setFilterOpen(false);
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("click", close); window.removeEventListener("keydown", onKey); };
+  }, [filterOpen]);
+
   useEffect(() => {
     let live = false;
 
@@ -268,7 +364,7 @@ function App() {
     async function loadProjects() {
       const { data, error } = await supabase
         .from("projects")
-        .select("id,title_clean,address_clean,city,lat,lng,cover_file,pdf_url,type")
+        .select(COLUMNS)
         .eq("display_on_map", true)
         .not("lat", "is", null)
         .not("lng", "is", null)
@@ -309,7 +405,7 @@ function App() {
         </div>
       )}
       <AtlasMap
-        projects={projects}
+        projects={visible}
         active={active}
         setActive={setActive}
         filter="all"
@@ -361,13 +457,53 @@ function App() {
         )}
       </div>
 
+      {agentList.length > 0 && (
+        <div className="agent-filter" onClick={(e) => e.stopPropagation()}>
+          <div className={`agent-filter__pill${filter ? " agent-filter__pill--on" : ""}`}>
+            <button className="agent-filter__btn" onClick={() => setFilterOpen((o) => !o)}>
+              {filterLabel || "Filtrer par agent"}
+            </button>
+            {filter && (
+              <button className="agent-filter__clear" aria-label="Retirer le filtre" onClick={() => applyFilter("")}>✕</button>
+            )}
+          </div>
+          {filterOpen && (
+            <div className="agent-filter__dropdown">
+              <button className="agent-filter__item" onClick={() => applyFilter("")}>
+                <span>Tous les projets</span><span>{projects.length}</span>
+              </button>
+              {agentList.map((a) => (
+                <button
+                  key={a.slug}
+                  className={`agent-filter__item${a.slug === filter ? " agent-filter__item--on" : ""}`}
+                  onClick={() => applyFilter(a.slug)}
+                >
+                  <span>{a.name}</span><span>{a.count}</span>
+                </button>
+              ))}
+              {pitchCount > 0 && (
+                <button
+                  className={`agent-filter__item${filter === "pitch" ? " agent-filter__item--on" : ""}`}
+                  onClick={() => applyFilter("pitch")}
+                >
+                  <span>Pitchs</span><span>{pitchCount}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       <header className="title">
         <div>STUDIO GIRAUD</div>
         <h1>Grand atlas des projets</h1>
       </header>
 
       {projects.length >= 300 && (
-        <div className="project-counter">{projects.length} projets</div>
+        <div className="project-counter">
+          {visible.length} projet{visible.length > 1 ? "s" : ""}
+          {filterLabel && <span className="project-counter__filter"> · {filterLabel}</span>}
+        </div>
       )}
 
       <footer className="contact">
@@ -382,6 +518,7 @@ function App() {
         <ProjectOverlay
           project={active}
           onClose={() => setActive(null)}
+          onFilter={applyFilter}
         />
       )}
     </main>

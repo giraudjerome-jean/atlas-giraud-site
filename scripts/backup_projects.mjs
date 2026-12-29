@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const FILE = new URL("../public/projects-backup.json", import.meta.url);
 const URL_ =
   "https://xrnivajbifzjlwpeuisv.supabase.co/rest/v1/projects" +
-  "?select=id,title_clean,address_clean,city,lat,lng,cover_file,pdf_url,type" +
+  "?select=id,title_clean,address_clean,city,lat,lng,cover_file,pdf_url,type,agents,agents_label,years,deal_type" +
   "&display_on_map=eq.true&lat=not.is.null&lng=not.is.null&order=title_clean.asc,id.asc";
 const KEY = "sb_publishable_V4qGbrBqw1Dsda_MDfRYpA_g64pktKq"; // public key, already in the site
 
