@@ -193,7 +193,7 @@ function PdfViewer({ url, onClose }) {
           endCard.className = "pdf-end-card";
           endCard.innerHTML = showsAll
             ? `<p class="pdf-end-card__label">${totalPages} pages</p>`
-            : `<p class="pdf-end-card__label">Extrait — ${marked ? totalPages : FREE_PAGES} premières pages</p>`;
+            : `<p class="pdf-end-card__label">Extrait — ${marked ? totalPages : Math.min(totalPages, FREE_PAGES)} premières pages</p>`;
           containerRef.current?.appendChild(endCard);
           setLoading(false);
         }
